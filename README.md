@@ -63,6 +63,16 @@ fuel --no-anim        # plain output
 None of these tools has a daily limit, so `~N%/day` is a pace figure: what
 is left divided by the days until the reset.
 
+## Claude skill
+
+`skills/fuel/SKILL.md` teaches Claude Code to check your quota with `fuel`
+when you ask things like "how much Codex do I have left?". To install it:
+
+```sh
+mkdir -p ~/.claude/skills/fuel
+curl -fsSL https://raw.githubusercontent.com/starvader13/fuel/main/skills/fuel/SKILL.md -o ~/.claude/skills/fuel/SKILL.md
+```
+
 ## Adding a tool
 
 Each tool is one function in `fuel.py` plus one line in the `AGENTS` list.
