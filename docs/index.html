@@ -35,6 +35,15 @@
     background: #1e1e1e; color: #d4d4d4; border-radius: 6px; padding: 16px;
     overflow-x: auto; font-size: 13px; line-height: 1.5; margin: 24px 0 8px;
   }
+  .termwrap { position: relative; margin: 24px 0 8px; }
+  .termwrap .term { margin: 0; }
+  #replay {
+    position: absolute; top: 8px; right: 8px; padding: 6px; border: 0; background: none;
+    color: #8a8a8a; line-height: 0; border-radius: 4px;
+  }
+  #replay:hover { color: #fff; background: #333; }
+  #replay.playing svg { animation: turn 1s linear infinite; }
+  @keyframes turn { to { transform: rotate(360deg); } }
   .term b { color: #fff; }
   .term .d { color: #8a8a8a; }
   .term .g { color: #56b366; }
@@ -67,6 +76,8 @@
   <h1>fuel</h1>
   <p>A command that shows how much quota is left on your LLM coding agents, and when each limit resets.</p>
 
+<div class="termwrap">
+<button type="button" id="replay" aria-label="Replay the animation" title="Replay" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
 <pre class="term" id="term" aria-label="Sample output of the fuel command"><span class="d">$</span> fuel
 <b>Claude Code</b>
   session  <span class="g">█████████████████</span><span class="d">░░░</span>  <span class="g"> 86% left</span>   <span class="d">resets in 3h 12m (1:12pm)</span>
@@ -78,7 +89,7 @@
 
 <b>Antigravity</b>
   week     <span class="r">████</span><span class="d">░░░░░░░░░░░░░░░░</span>  <span class="r"> 18% left</span>   <span class="d">resets in 2d 8h (Wed 10 Jun 6:00pm) · ~8%/day</span></pre>
-  <p class="muted"><a href="#" id="replay" hidden>Replay</a></p>
+</div>
 
   <h2>Install</h2>
   <div class="install">
@@ -121,7 +132,7 @@
     var term = document.getElementById("term"), replay = document.getElementById("replay");
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     var SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏", FRAME = 60, FILL = 0.7;
-    var done = term.innerHTML;
+    var done = term.innerHTML, playing = false;
     // arrive = seconds until that agent answers; rows = [label, percent left, reset text]
     var agents = [
       { name: "Claude Code", plan: "", arrive: 2.1, rows: [
@@ -153,15 +164,18 @@
     }
     function play() {
       term.style.minHeight = term.offsetHeight + "px";  // keep the page from jumping
-      replay.hidden = true;
+      if (playing) return;
+      playing = true;
+      replay.hidden = false;
+      replay.classList.add("playing");
       var start = Date.now(), last = Math.max.apply(null, agents.map(function (a) { return a.arrive; })) + FILL;
       var timer = setInterval(function () {
         var t = (Date.now() - start) / 1000;
         term.innerHTML = "<span class='d'>$</span> fuel\n" + agents.map(function (a) { return block(a, t); }).join("\n\n");
-        if (t >= last) { clearInterval(timer); term.innerHTML = done; replay.hidden = false; }
+        if (t >= last) { clearInterval(timer); term.innerHTML = done; replay.classList.remove("playing"); playing = false; }
       }, FRAME);
     }
-    replay.addEventListener("click", function (e) { e.preventDefault(); play(); });
+    replay.addEventListener("click", play);
     play();
   })();
 
