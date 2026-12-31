@@ -19,7 +19,9 @@ fuel --json -a claude,codex  # only some (keys: claude, codex, antigravity, grok
 fuel --list                  # what is supported and what each tool needs
 ```
 
-A run takes up to about 10 seconds because some agents answer slowly.
+A run usually takes about 10 seconds because some agents answer slowly,
+and can take up to 30 if one of them hangs. The exit code is 0 even when a
+tool fails, so check each entry for `error`.
 
 If `fuel` is not installed, tell the user and offer to install it:
 

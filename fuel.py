@@ -56,7 +56,7 @@ except ImportError:  # very old Python: fall back to the computer's own timezone
     ZoneInfo = None
 
 # Give up on an agent that has not answered after this many seconds.
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 TIMEOUT = 30
 
@@ -97,6 +97,20 @@ def parse_iso(value):
         return None
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects, so an API key can never be passed on to another site."""
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_opener = urllib.request.build_opener(_NoRedirect)
+
+
+def api_key(name):
+    """The API key the user put in environment variable `name`."""
+    return os.environ[name].strip()
+
+
 def http_json(url, key):
     """GET a JSON document from a provider's API, sending the API key as a
     Bearer token. Used by the collectors whose official docs give an HTTP
@@ -108,7 +122,7 @@ def http_json(url, key):
         "User-Agent": "fuel-cli",
     })
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+        with _opener.open(req, timeout=TIMEOUT) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         # Try to show the provider's own explanation, e.g. "subscription required".
@@ -167,17 +181,24 @@ def parse_claude_reset(text, now=None):
     if mon:
         if mon.lower() not in MONTHS:
             return None
-        dt = now.replace(month=MONTHS.index(mon.lower()) + 1, day=int(day),
-                         hour=hour, minute=minute, second=0, microsecond=0)
-        # Claude gives no year. If the date looks like it is in the past
-        # (e.g. "Jan 2" seen in late December) it must mean next year.
-        if dt < now - timedelta(days=1):
-            dt = dt.replace(year=dt.year + 1)
-    else:
-        # Time only: it is today, unless that time has already passed.
+        # Claude gives no year, so try last year, this year and next year and
+        # keep whichever lands closest to now. That gets "Jan 2" seen in late
+        # December right, and also "Dec 31" seen in early January.
+        options = []
+        for year in (now.year - 1, now.year, now.year + 1):
+            try:
+                options.append(now.replace(year=year, month=MONTHS.index(mon.lower()) + 1, day=int(day),
+                                           hour=hour, minute=minute, second=0, microsecond=0))
+            except ValueError:
+                pass  # not a real date in that year (e.g. Feb 29) or a garbled time
+        return min(options, key=lambda d: abs(d - now)) if options else None
+    # Time only: it is today, unless that time has already passed.
+    try:
         dt = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-        if dt < now:
-            dt += timedelta(days=1)
+    except ValueError:
+        return None
+    if dt < now:
+        dt += timedelta(days=1)
     return dt
 
 
@@ -215,43 +236,52 @@ def claude():
 
 def codex():
     p = subprocess.Popen(["codex", "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                         stderr=subprocess.DEVNULL, text=True)
+                         stderr=subprocess.DEVNULL)
 
     def send(obj):
         """Write one JSON message to Codex."""
-        p.stdin.write(json.dumps(obj) + "\n")
+        p.stdin.write((json.dumps(obj) + "\n").encode())
         p.stdin.flush()
 
     result = None
     try:
         # Message 1: introduce ourselves. Codex must answer this before anything else.
         send({"jsonrpc": "2.0", "id": 1, "method": "initialize",
-              "params": {"clientInfo": {"name": "usage", "title": "usage", "version": "1.0"}}})
+              "params": {"clientInfo": {"name": "fuel", "title": "fuel", "version": __version__}}})
+        # We read Codex's output ourselves, as raw bytes, and cut it into lines.
+        # (Python's readline() could swallow two lines at once and then wait
+        # forever for a line it already had, or block past our time limit.)
+        fd = p.stdout.fileno()
+        pending = b""  # bytes received that do not yet end in a newline
         deadline = time.time() + TIMEOUT
-        while time.time() < deadline:
+        while result is None and time.time() < deadline:
             # Wait up to half a second for Codex to print something.
-            ready, _, _ = select.select([p.stdout], [], [], 0.5)
+            ready, _, _ = select.select([fd], [], [], 0.5)
             if not ready:
                 continue
-            line = p.stdout.readline()
-            if not line:
+            chunk = os.read(fd, 65536)
+            if not chunk:
                 break  # Codex exited
-            try:
-                msg = json.loads(line)
-            except ValueError:
-                continue  # not JSON, ignore
-            if msg.get("id") == 1:
-                # Our introduction was accepted. Message 2 confirms it,
-                # message 3 asks the actual question.
-                send({"jsonrpc": "2.0", "method": "initialized"})
-                send({"jsonrpc": "2.0", "id": 2, "method": "account/rateLimits/read"})
-            elif msg.get("id") == 2:
-                # The answer to our question (matched by id 2).
-                if "error" in msg:
-                    raise RuntimeError(msg["error"].get("message", "rate limit read failed"))
-                result = msg["result"]
-                break
-            # Any other message is Codex chatter we do not need.
+            pending += chunk
+            while b"\n" in pending and result is None:
+                line, pending = pending.split(b"\n", 1)
+                try:
+                    msg = json.loads(line)
+                except ValueError:
+                    continue  # not JSON, ignore
+                if not isinstance(msg, dict):
+                    continue
+                if msg.get("id") == 1:
+                    # Our introduction was accepted. Message 2 confirms it,
+                    # message 3 asks the actual question.
+                    send({"jsonrpc": "2.0", "method": "initialized"})
+                    send({"jsonrpc": "2.0", "id": 2, "method": "account/rateLimits/read"})
+                elif msg.get("id") == 2:
+                    # The answer to our question (matched by id 2).
+                    if "error" in msg:
+                        raise RuntimeError(msg["error"].get("message", "rate limit read failed"))
+                    result = msg["result"]
+                # Any other message is Codex chatter we do not need.
     finally:
         # Always stop the background Codex process, even if something failed.
         p.kill()
@@ -269,14 +299,16 @@ def codex():
         # "primary" is the short window, "secondary" the long one.
         for key in ("primary", "secondary"):
             w = rl.get(key)
-            if not w:
-                continue
+            if not w or w.get("usedPercent") is None:
+                continue  # no such window, or no number in it: show nothing rather than guess
             mins = w.get("windowDurationMins")
             # 300 minutes = 5 hours = a session; 10080 minutes = 7 days = a week.
-            name = {300: "session", 10080: "week"}.get(mins, "%s min" % mins)
+            name = {300: "session", 10080: "week"}.get(mins, "%s min" % mins if mins else key)
             resets = w.get("resetsAt")  # seconds since 1970 (a Unix timestamp)
-            windows.append(window(prefix + name, w.get("usedPercent", 0),
+            windows.append(window(prefix + name, w["usedPercent"],
                                   datetime.fromtimestamp(resets, timezone.utc) if resets else None))
+    if not windows:
+        raise RuntimeError("no rate limits in the reply")
     return {"plan": plan, "windows": windows}
 
 
@@ -295,16 +327,18 @@ def antigravity():
     for g in groups:
         for b in g.get("buckets", []):
             # Use the same short names as the other agents.
-            name = {"weekly": "week", "daily": "day", "session": "session"}.get(
+            if b.get("remaining_fraction") is None:
+                continue  # no number in this bucket: show nothing rather than guess
+            name = {"weekly": "week", "daily": "day", "session": "session", "5h": "session"}.get(
                 b.get("window"), b.get("window") or b.get("name", "limit"))
             if len(groups) > 1:
                 name = "%s (%s)" % (name, g.get("name", "?"))
-            resets = None
-            if b.get("reset_time"):
-                # "2026-12-20T06:11:44Z" -> datetime ("Z" means UTC).
-                resets = datetime.fromisoformat(b["reset_time"].replace("Z", "+00:00"))
-            # Convert "fraction remaining" into "percent used".
-            windows.append(window(name, 100 - 100 * float(b.get("remaining_fraction", 0)), resets))
+            # Convert "fraction remaining" into "percent used";
+            # "2026-12-20T06:11:44Z" -> datetime ("Z" means UTC).
+            windows.append(window(name, 100 - 100 * float(b["remaining_fraction"]),
+                                  parse_iso(b.get("reset_time"))))
+    if not windows:
+        raise RuntimeError("no usage buckets in the reply")
     return {"plan": None, "windows": windows}
 
 
@@ -325,10 +359,8 @@ def grok():
         raise RuntimeError("grok reported status: %s" % data.get("status"))
     period = data.get("period") or "limit"
     name = {"monthly": "month", "weekly": "week", "daily": "day"}.get(period, period)
-    resets = None
-    if data.get("resetsAt"):
-        resets = datetime.fromisoformat(data["resetsAt"].replace("Z", "+00:00"))
-    return {"plan": data.get("plan"), "windows": [window(name, data["usedPercent"], resets)]}
+    return {"plan": data.get("plan"),
+            "windows": [window(name, data["usedPercent"], parse_iso(data.get("resetsAt")))]}
 
 
 # =============================================================== OpenCode Go
@@ -341,7 +373,7 @@ def grok():
 # "percent" is how much of the limit is USED, a whole number from 0 to 100.
 
 def opencode_go():
-    data = http_json("https://opencode.ai/inference/go/v1/usage", os.environ["OPENCODE_API_KEY"])
+    data = http_json("https://opencode.ai/inference/go/v1/usage", api_key("OPENCODE_API_KEY"))
     meters = data.get("usage") or {}
     windows = []
     for field, label in (("rolling", "session"), ("weekly", "week"), ("monthly", "month")):
@@ -363,7 +395,7 @@ def opencode_go():
 # "limits" is only present for an organization on a paid plan with an active subscription.
 
 def droid():
-    data = http_json("https://api.factory.ai/api/billing/limits", os.environ["FACTORY_API_KEY"])
+    data = http_json("https://api.factory.ai/api/billing/limits", api_key("FACTORY_API_KEY"))
     limits = data.get("limits")
     if not isinstance(limits, dict):
         raise RuntimeError("no limits returned (Factory only reports them for a paid plan "
@@ -376,8 +408,8 @@ def droid():
                 continue
             if w.get("unlimited"):
                 windows.append(note(label + suffix, "unlimited"))
-            else:
-                windows.append(window(label + suffix, w.get("usedPercent", 0), parse_iso(w.get("windowEnd"))))
+            elif w.get("usedPercent") is not None:
+                windows.append(window(label + suffix, w["usedPercent"], parse_iso(w.get("windowEnd"))))
     if not windows:
         raise RuntimeError("no usage windows in the reply")
     return {"plan": None, "windows": windows}
@@ -396,7 +428,7 @@ def droid():
 #        need a management key for this one, so a failure here is not an error.)
 
 def openrouter():
-    key = os.environ["OPENROUTER_API_KEY"]
+    key = api_key("OPENROUTER_API_KEY")
     info = http_json("https://openrouter.ai/api/v1/key", key).get("data") or {}
     windows = []
     limit, remaining = info.get("limit"), info.get("limit_remaining")
@@ -464,12 +496,11 @@ def kilo():
 #            out = subprocess.run(["mytool", "usage", "--json"], capture_output=True,
 #                                 text=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL)
 #            data = json.loads(out.stdout)
-#            resets = datetime.fromisoformat(data["resetsAt"].replace("Z", "+00:00"))
 #            return {"plan": data.get("plan"),
-#                    "windows": [window("week", data["usedPercent"], resets)]}
+#                    "windows": [window("week", data["usedPercent"], parse_iso(data["resetsAt"]))]}
 #
 #    window(label, used, resets_at) takes PERCENT USED (0-100) and a
-#    timezone-aware datetime (or None). See grok() for the simplest real example.
+#    timezone-aware datetime (or None); parse_iso() turns a date string into one. See grok() for the simplest real example.
 # 3. Add one line for it to AGENTS below. Nothing else needs to change.
 AGENTS = [
     ("claude", "Claude Code", "claude", claude),
@@ -529,17 +560,25 @@ def collect_stream(selected):
             return {"agent": key, "name": name, "error": "timed out after %ds" % TIMEOUT}
         except Exception as e:
             # One agent failing must not hide the others: record the reason and carry on.
-            msg = e.args[0] if e.args else repr(e)
-            if isinstance(msg, list):
-                msg = " ".join(msg)
-            return {"agent": key, "name": name, "error": str(msg)}
+            if isinstance(e, (KeyError, IndexError, TypeError, AttributeError)):
+                msg = "unexpected reply format (%s)" % repr(e)
+            elif e.args and isinstance(e.args[0], list):
+                msg = " ".join(e.args[0])
+            else:
+                msg = str(e) or repr(e)
+            return {"agent": key, "name": name, "error": msg}
         data.update(agent=key, name=name)
         return data
 
-    with ThreadPoolExecutor(max_workers=len(todo) or 1) as pool:
+    pool = ThreadPoolExecutor(max_workers=len(todo) or 1)
+    try:
         futures = [pool.submit(run, a) for a in todo]
         for done in as_completed(futures):  # fastest agent first
             yield done.result()
+    finally:
+        # Do not wait here: when everything finished there is nothing to wait
+        # for, and on Ctrl-C we want to leave at once, not after the slow agents.
+        pool.shutdown(wait=False)
 
 
 def collect(selected):
@@ -580,6 +619,27 @@ def fmt_clock(dt, now):
 LABEL_W = 17  # len("week (all models)")
 
 
+def left_now(w, now):
+    """(percent left, reset time) for a bar row, as of `now`. One rule shared
+    by the terminal display and --json so the two can never disagree:
+      - reset time passed within the last day -> the quota has refilled: 100% left
+      - reset time further in the past        -> a stale or placeholder date: ignore it
+    """
+    left, resets = 100 - w["used"], w["resets_at"]
+    if resets and resets <= now:
+        if now - resets > timedelta(days=1):
+            resets = None
+        else:
+            left = 100.0
+    return left, resets
+
+
+def clean(text):
+    """Remove control characters from text that came from another program, so
+    it cannot move the cursor or clear the screen."""
+    return re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", str(text))
+
+
 def render_agent(r, color, fill=1.0):
     """Turn ONE agent's result into its block of text (heading + bars).
 
@@ -600,23 +660,19 @@ def render_agent(r, color, fill=1.0):
     # Heading: agent name, then the plan if we know it.
     title = c("1", r["name"])
     if r.get("plan"):
-        title += c("2", " · " + r["plan"])
+        title += c("2", " · " + clean(r["plan"]))
     lines.append(title)
 
     if r.get("error"):
-        lines.append("  " + c("31", "unavailable: " + r["error"]))
+        lines.append("  " + c("31", "unavailable: " + clean(r["error"])))
         return "\n".join(lines)
 
     for w in r["windows"]:
         if w["used"] is None:
             # A text row (see note()): no bar, just the label and the words.
-            lines.append("  %-*s  %s" % (label_w, w["label"], w["text"]))
+            lines.append("  %-*s  %s" % (label_w, clean(w["label"]), clean(w["text"])))
             continue
-        left = 100 - w["used"]
-        resets = w["resets_at"]
-        if resets and resets <= now:
-            # The reset time has already passed, so the quota is full again.
-            left = 100.0
+        left, resets = left_now(w, now)
 
         # Colour by how much is left: green > 50%, yellow > 20%, red otherwise.
         tone = "32" if left > 50 else ("33" if left > 20 else "31")
@@ -624,7 +680,7 @@ def render_agent(r, color, fill=1.0):
         drawn = left * fill  # what to draw right now (equals `left` unless animating)
         filled = int(round(drawn / 100 * 20))
         bar = c(tone, "█" * filled) + c("2", "░" * (20 - filled))
-        row = "  %-*s  %s  %s" % (label_w, w["label"], bar, c(tone, "%3.0f%% left" % drawn))
+        row = "  %-*s  %s  %s" % (label_w, clean(w["label"]), bar, c(tone, "%3.0f%% left" % drawn))
 
         if resets:
             remaining = resets - now
@@ -640,7 +696,7 @@ def render_agent(r, color, fill=1.0):
                     row += c("2", " · ~%.0f%%/day" % pace if pace >= 1 else " · <1%/day")
         elif w.get("reset_text"):
             # We could not parse the time, so show the agent's own wording.
-            row += c("2", "   resets " + w["reset_text"])
+            row += c("2", "   resets " + clean(w["reset_text"]))
         lines.append(row)
     return "\n".join(lines)
 
@@ -682,6 +738,10 @@ def print_stream(selected, color):
         if not (tty and waiting):
             return
         text = "waiting for %s..." % ", ".join(waiting.values())
+        # Keep it to one line: a wrapped line could not be erased cleanly.
+        width = shutil.get_terminal_size().columns - 1
+        if len(text) > width:
+            text = text[:max(width - 3, 0)] + "..."
         # After the first block, drop down one line so a blank line stays above.
         sys.stdout.write(("\n" if printed else "") + ("\033[2m%s\033[0m" % text if color else text))
         sys.stdout.flush()
@@ -795,6 +855,7 @@ def print_animated(selected, color):
 
 def to_json(results):
     """The same data as structured JSON, for use by other programs (--json)."""
+    now = datetime.now(timezone.utc)
     out = []
     for r in results:
         if r.get("missing"):
@@ -803,13 +864,18 @@ def to_json(results):
         if r.get("error"):
             item["error"] = r["error"]
         else:
-            item["windows"] = [{
-                "label": w["label"],
-                "used_percent": round(w["used"], 1),
-                "left_percent": round(100 - w["used"], 1),
-                "resets_at": w["resets_at"].astimezone().isoformat() if w["resets_at"] else None,
-            } if w["used"] is not None else {"label": w["label"], "text": w["text"]}
-                for w in r["windows"]]
+            item["windows"] = []
+            for w in r["windows"]:
+                if w["used"] is None:
+                    item["windows"].append({"label": w["label"], "text": w["text"]})
+                    continue
+                left, resets = left_now(w, now)  # same rule as the terminal display
+                item["windows"].append({
+                    "label": w["label"],
+                    "used_percent": round(100 - left, 1),
+                    "left_percent": round(left, 1),
+                    "resets_at": resets.astimezone().isoformat() if resets else None,
+                })
         out.append(item)
     return json.dumps(out, indent=2)
 
@@ -846,9 +912,11 @@ def main():
         return
     if not args.watch:
         # Animate only in a real terminal that is tall enough to hold every agent
-        # (about 5 lines each); otherwise fall back to plain line-by-line output.
+        # we will show (about 5 lines each); otherwise fall back to plain
+        # line-by-line output.
         rows = shutil.get_terminal_size().lines
-        tall_enough = rows > 5 * len([a for a in AGENTS if not selected or a[0] in selected]) + 1
+        shown = [a for a in AGENTS if (not selected or a[0] in selected) and available(a[2])]
+        tall_enough = rows > 5 * len(shown) + 1
         if sys.stdout.isatty() and not args.no_anim and os.environ.get("TERM") != "dumb" and tall_enough:
             print_animated(selected, color)
         else:
@@ -878,6 +946,12 @@ def cli():
         # final flush does not complain either.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
         sys.exit(0)
+    except KeyboardInterrupt:
+        # Ctrl-C: leave at once, without an error report and without waiting
+        # for the slow agents to finish.
+        sys.stdout.write("\n")
+        sys.stdout.flush()
+        os._exit(130)
 
 
 if __name__ == "__main__":

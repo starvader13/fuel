@@ -32,6 +32,12 @@ else
     exit 1
 fi
 
+# Make sure what arrived is the real script, not an empty or error page.
+if ! python3 "$TMP" --version >/dev/null 2>&1; then
+    echo "The download does not look like fuel; nothing was installed." >&2
+    exit 1
+fi
+
 chmod 755 "$TMP"
 mv -f "$TMP" "$DIR/fuel"
 trap - EXIT

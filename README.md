@@ -13,6 +13,7 @@ curl -fsSL https://raw.githubusercontent.com/starvader13/fuel/main/install.sh | 
 ```
 
 This downloads one script to `~/.local/bin/fuel`. Run it again to update.
+Set `FUEL_INSTALL_DIR` to install somewhere else. Works on macOS and Linux.
 
 Or with `uv` or `pipx`:
 
