@@ -2,16 +2,7 @@
 
 See how much quota is left on your LLM coding agents, in one command.
 
-```
-$ fuel
-Claude Code · Max
-  session            ███████████████░░░░░   76% left   resets in 3h 4m (3:30pm)
-  week (all models)  ████████████████░░░░   84% left   resets in 2d 21h (Mon 22 Dec 12:30pm) · ~29%/day
-
-Codex · plus
-  session            ████████████████████  100% left   resets in 4h 59m (11:52pm)
-  week               ███████████████████░   97% left   resets in 6d 4h (Wed 06 Jan 11:19pm) · ~16%/day
-```
+![fuel showing remaining quota for four agents](assets/demo.gif)
 
 ## Install
 
