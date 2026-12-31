@@ -56,7 +56,7 @@ except ImportError:  # very old Python: fall back to the computer's own timezone
     ZoneInfo = None
 
 # Give up on an agent that has not answered after this many seconds.
-__version__ = "0.1.2"
+__version__ = "0.1.3"
 
 TIMEOUT = 30
 
@@ -108,7 +108,12 @@ _opener = urllib.request.build_opener(_NoRedirect)
 
 def api_key(name):
     """The API key the user put in environment variable `name`."""
-    return os.environ[name].strip()
+    key = os.environ[name].strip()
+    # A key is plain printable text. Anything else (a line break, a curly
+    # quote from a bad paste) could not be sent anyway, so say so clearly.
+    if not key.isascii() or not key.isprintable():
+        raise RuntimeError("the API key in %s contains invalid characters" % name)
+    return key
 
 
 def http_json(url, key):
@@ -135,6 +140,8 @@ def http_json(url, key):
             pass
         if e.code == 401 and not detail:
             detail = "the API key was rejected"
+        if 300 <= e.code < 400 and not detail:
+            detail = "unexpected redirect, not followed"
         raise RuntimeError("HTTP %d%s" % (e.code, ": " + detail if detail else ""))
     except urllib.error.URLError as e:
         raise RuntimeError("could not reach %s (%s)" % (url.split("/")[2], e.reason))
@@ -172,7 +179,10 @@ def parse_claude_reset(text, now=None):
             tz = ZoneInfo(tzname)
         except Exception:
             tz = None
-    now = now or datetime.now(tz).astimezone(tz)
+    if now is None:
+        now = datetime.now(timezone.utc).astimezone(tz)  # tz None means local time
+    elif tz:
+        now = now.astimezone(tz)  # read the clock time in the zone Claude named
 
     # Convert 12-hour clock to 24-hour: 12am -> 0, 3pm -> 15, 12pm -> 12.
     hour = int(hour) % 12 + (12 if ampm.lower() == "pm" else 0)
@@ -240,8 +250,11 @@ def codex():
 
     def send(obj):
         """Write one JSON message to Codex."""
-        p.stdin.write((json.dumps(obj) + "\n").encode())
-        p.stdin.flush()
+        try:
+            p.stdin.write((json.dumps(obj) + "\n").encode())
+            p.stdin.flush()
+        except (BrokenPipeError, OSError):
+            raise RuntimeError("codex app-server exited early")
 
     result = None
     try:
@@ -261,7 +274,9 @@ def codex():
                 continue
             chunk = os.read(fd, 65536)
             if not chunk:
-                break  # Codex exited
+                if not pending:
+                    break  # Codex exited
+                chunk = b"\n"  # exited without ending its last line: read that line too
             pending += chunk
             while b"\n" in pending and result is None:
                 line, pending = pending.split(b"\n", 1)
@@ -286,6 +301,11 @@ def codex():
         # Always stop the background Codex process, even if something failed.
         p.kill()
         p.wait()
+        for pipe in (p.stdin, p.stdout):
+            try:
+                pipe.close()
+            except OSError:
+                pass
     if result is None:
         raise RuntimeError("no response from codex app-server")
 
@@ -835,10 +855,18 @@ def print_animated(selected, color):
     # "\033[?25l" hides the cursor so it does not flicker; "\033[?7l" stops long
     # lines wrapping in a narrow window (wrapping would break the line counting).
     out.write("\033[?25l\033[?7l")
+    too_tall = False
     try:
         while True:
             lines, all_done = frame(time.time())
-            draw(lines)
+            if not too_tall and len(lines) >= shutil.get_terminal_size().lines:
+                # The picture no longer fits on the screen, so it cannot be
+                # redrawn in place. Swap it for one quiet line and print the
+                # finished result once at the end.
+                too_tall = True
+                draw([c("2", "checking...")])
+            if not too_tall:
+                draw(lines)
             if all_done and not t.is_alive():
                 break
             time.sleep(FRAME_SECS)
@@ -923,17 +951,15 @@ def main():
             print_stream(selected, color)  # each agent appears as soon as it is ready
         return
 
-    # --watch: clear the screen and redraw every N seconds until Ctrl-C.
-    try:
-        while True:
-            text = render(collect(selected), color)
-            # "\033[2J\033[H" clears the screen and moves the cursor to the top-left.
-            sys.stdout.write("\033[2J\033[H" + text + "\n\n" +
-                             datetime.now().strftime("updated %H:%M:%S") + " · ctrl-c to quit\n")
-            sys.stdout.flush()
-            time.sleep(max(args.watch, 5))  # never refresh more often than every 5s
-    except KeyboardInterrupt:
-        pass
+    # --watch: clear the screen and redraw every N seconds until Ctrl-C
+    # (which is handled in cli() below).
+    while True:
+        text = render(collect(selected), color)
+        # "\033[2J\033[H" clears the screen and moves the cursor to the top-left.
+        sys.stdout.write("\033[2J\033[H" + text + "\n\n" +
+                         datetime.now().strftime("updated %H:%M:%S") + " · ctrl-c to quit\n")
+        sys.stdout.flush()
+        time.sleep(max(args.watch, 5))  # never refresh more often than every 5s
 
 
 def cli():
@@ -945,12 +971,13 @@ def cli():
         # instead of printing an error; point stdout at nowhere so Python's
         # final flush does not complain either.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
-        sys.exit(0)
+        os._exit(0)  # at once: do not wait for agents nobody is listening to
     except KeyboardInterrupt:
         # Ctrl-C: leave at once, without an error report and without waiting
         # for the slow agents to finish.
-        sys.stdout.write("\n")
-        sys.stdout.flush()
+        if sys.stdout.isatty():
+            sys.stdout.write("\n")
+            sys.stdout.flush()
         os._exit(130)
 
 

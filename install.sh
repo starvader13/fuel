@@ -34,7 +34,7 @@ else
 fi
 
 # Make sure what arrived is the real script, not an empty or error page.
-if ! python3 "$TMP" --version >/dev/null 2>&1; then
+if ! python3 "$TMP" --version 2>/dev/null | grep -q '^fuel '; then
     echo "The download does not look like fuel; nothing was installed." >&2
     exit 1
 fi
