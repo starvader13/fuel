@@ -67,3 +67,7 @@ is left divided by the days until the reset.
 
 Each tool is one function in `fuel.py` plus one line in the `AGENTS` list.
 See "HOW TO ADD A NEW TOOL" in the file.
+
+## License
+
+MIT
