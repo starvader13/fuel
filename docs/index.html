@@ -7,7 +7,9 @@
 <meta name="description" content="One command that shows how much quota is left on Claude Code, Codex, Antigravity, Grok and more, and when each limit resets.">
 <meta property="og:title" content="fuel">
 <meta property="og:description" content="One command that shows how much quota is left on every LLM coding agent you use.">
-<meta property="og:image" content="https://starvader13.github.io/fuel/poster.jpg">
+<meta property="og:image" content="https://starvader13.github.io/fuel/og.jpg">
+<meta property="og:url" content="https://starvader13.github.io/fuel/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d131c'/%3E%3Crect x='6' y='8' width='20' height='4' rx='1' fill='%2374e0b0'/%3E%3Crect x='6' y='14' width='13' height='4' rx='1' fill='%23f2c572'/%3E%3Crect x='6' y='20' width='6' height='4' rx='1' fill='%23ff7b7b'/%3E%3C/svg%3E">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <style>
@@ -32,7 +34,7 @@
     display: flex; align-items: center; gap: 12px; background: var(--panel);
     border: 1px solid var(--line); border-radius: 10px; padding: 14px 14px 14px 18px;
   }
-  .install code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font-size: 15px; }
+  .install code { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; }
   .install code::before { content: "$ "; color: var(--green); }
   button {
     font: inherit; font-size: 14px; color: var(--bg); background: var(--green); border: 0;
@@ -49,12 +51,19 @@
   .card p { margin: 0; color: var(--muted); font-size: 15px; }
   .tools { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; list-style: none; }
   .tools li { border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px; font-size: 15px; }
-  pre { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px;
-        overflow-x: auto; font-size: 14.5px; line-height: 1.7; margin: 0; }
-  pre .c { color: var(--muted); }
+  .usage { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+           padding: 10px 18px; margin: 0; }
+  .usage div { display: flex; flex-wrap: wrap; gap: 2px 20px; padding: 7px 0; font-size: 14.5px; }
+  .usage dt { flex: 0 0 200px; margin: 0; }
+  .usage dd { margin: 0; color: var(--muted); font-family: inherit; }
   a { color: var(--green); }
   footer { margin-top: 72px; color: var(--muted); font-size: 15px; display: flex; gap: 20px; flex-wrap: wrap; }
-  @media (max-width: 560px) { h1 { font-size: 46px; } .lead { font-size: 19px; } main { padding-top: 48px; } }
+  @media (max-width: 560px) {
+    h1 { font-size: 46px; } .lead { font-size: 19px; } main { padding-top: 48px; }
+    .install { flex-direction: column; align-items: stretch; padding: 14px; }
+    .install code { font-size: 13.5px; }
+    .usage dt { flex-basis: 100%; }
+  }
   @media (prefers-reduced-motion: reduce) { video { display: none; } .still { display: block !important; } }
   .still { display: none; width: 100%; border-radius: 12px; border: 1px solid var(--line); margin-top: 48px; }
 </style>
@@ -89,11 +98,13 @@
   </ul>
 
   <h2>Use</h2>
-<pre>fuel                  <span class="c"># every tool it can find</span>
-fuel -a claude,codex  <span class="c"># only these</span>
-fuel --list           <span class="c"># what is supported and what each needs</span>
-fuel --watch 60       <span class="c"># refresh every minute</span>
-fuel --json           <span class="c"># for scripts and orchestrators</span></pre>
+  <dl class="usage">
+    <div><dt><code>fuel</code></dt><dd>every tool it can find</dd></div>
+    <div><dt><code>fuel -a claude,codex</code></dt><dd>only these</dd></div>
+    <div><dt><code>fuel --list</code></dt><dd>what is supported and what each needs</dd></div>
+    <div><dt><code>fuel --watch 60</code></dt><dd>refresh every minute</dd></div>
+    <div><dt><code>fuel --json</code></dt><dd>for scripts and orchestrators</dd></div>
+  </dl>
 
   <footer>
     <a href="https://github.com/starvader13/fuel">GitHub</a>
