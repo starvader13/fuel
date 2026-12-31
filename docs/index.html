@@ -66,7 +66,7 @@
   <h1>fuel</h1>
   <p>A command that shows how much quota is left on your LLM coding agents, and when each limit resets.</p>
 
-<pre class="term" aria-label="Sample output of the fuel command">$ fuel
+<pre class="term" id="term" aria-label="Sample output of the fuel command">$ fuel
 <b>Claude Code</b>
   session  <span class="g">█████████████████</span><span class="d">░░░</span>  <span class="g"> 86% left</span>   <span class="d">resets in 3h 12m (1:12pm)</span>
   week     <span class="g">█████████████</span><span class="d">░░░░░░░</span>  <span class="g"> 64% left</span>   <span class="d">resets in 4d 6h (Fri 12 Jun 4:00pm) · ~15%/day</span>
@@ -77,7 +77,7 @@
 
 <b>Antigravity</b>
   week     <span class="r">████</span><span class="d">░░░░░░░░░░░░░░░░</span>  <span class="r"> 18% left</span>   <span class="d">resets in 2d 8h (Wed 10 Jun 6:00pm) · ~8%/day</span></pre>
-  <p class="muted">Sample output. The numbers are made up.</p>
+  <p class="muted">Sample output. The numbers are made up. <a href="#" id="replay" hidden>Replay</a></p>
 
   <h2>Install</h2>
   <div class="install">
@@ -114,6 +114,56 @@
   </footer>
 </main>
 <script>
+  // Plays the sample output the way the real tool draws it: the same spinner,
+  // frame rate, fill time and easing as print_animated() in fuel.py.
+  (function () {
+    var term = document.getElementById("term"), replay = document.getElementById("replay");
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    var SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏", FRAME = 60, FILL = 0.7;
+    var done = term.innerHTML;
+    // arrive = seconds until that agent answers; rows = [label, percent left, reset text]
+    var agents = [
+      { name: "Claude Code", plan: "", arrive: 2.1, rows: [
+        ["session", 86, "resets in 3h 12m (1:12pm)"],
+        ["week", 64, "resets in 4d 6h (Fri 12 Jun 4:00pm) · ~15%/day"]] },
+      { name: "Codex", plan: "plus", arrive: 1.0, rows: [
+        ["session", 42, "resets in 2h 18m (12:18pm)"],
+        ["week", 78, "resets in 5d 3h (Sat 13 Jun 1:00pm) · ~15%/day"]] },
+      { name: "Antigravity", plan: "", arrive: 3.4, rows: [
+        ["week", 18, "resets in 2d 8h (Wed 10 Jun 6:00pm) · ~8%/day"]] }
+    ];
+    function pad(text, width) { while (text.length < width) text += " "; return text; }
+    function block(agent, t) {
+      if (t < agent.arrive) {
+        var spin = SPINNER[Math.floor(t * 12) % SPINNER.length];
+        return "<b>" + agent.name + "</b>  <span class='d'>" + spin + " checking... " + Math.floor(t) + "s</span>";
+      }
+      var progress = Math.min(1, (t - agent.arrive) / FILL), fill = 1 - Math.pow(1 - progress, 3);
+      var out = "<b>" + agent.name + "</b>" + (agent.plan ? " <span class='d'>· " + agent.plan + "</span>" : "");
+      agent.rows.forEach(function (row) {
+        var tone = row[1] > 50 ? "g" : row[1] > 20 ? "y" : "r";
+        var drawn = row[1] * fill, filled = Math.round(drawn / 100 * 20);
+        var pct = String(Math.round(drawn)); while (pct.length < 3) pct = " " + pct;
+        out += "\n  " + pad(row[0], 7) + "  <span class='" + tone + "'>" + "█".repeat(filled) + "</span>" +
+               "<span class='d'>" + "░".repeat(20 - filled) + "</span>  <span class='" + tone + "'>" + pct +
+               "% left</span>   <span class='d'>" + row[2] + "</span>";
+      });
+      return out;
+    }
+    function play() {
+      term.style.minHeight = term.offsetHeight + "px";  // keep the page from jumping
+      replay.hidden = true;
+      var start = Date.now(), last = Math.max.apply(null, agents.map(function (a) { return a.arrive; })) + FILL;
+      var timer = setInterval(function () {
+        var t = (Date.now() - start) / 1000;
+        term.innerHTML = "$ fuel\n" + agents.map(function (a) { return block(a, t); }).join("\n\n");
+        if (t >= last) { clearInterval(timer); term.innerHTML = done; replay.hidden = false; }
+      }, FRAME);
+    }
+    replay.addEventListener("click", function (e) { e.preventDefault(); play(); });
+    play();
+  })();
+
   document.getElementById("copy").addEventListener("click", function () {
     var b = this;
     navigator.clipboard.writeText(document.getElementById("cmd").textContent).then(function () {
