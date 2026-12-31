@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fuel-cli"
+description = "Show how much quota is left on your LLM coding agents."
+readme = "README.md"
+requires-python = ">=3.9"
+dynamic = ["version"]
+
+[project.urls]
+Homepage = "https://github.com/starvader13/fuel"
+
+[project.scripts]
+fuel = "fuel:cli"
+
+[tool.setuptools]
+py-modules = ["fuel"]
+
+[tool.setuptools.dynamic]
+version = {attr = "fuel.__version__"}

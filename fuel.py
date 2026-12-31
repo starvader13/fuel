@@ -56,6 +56,8 @@ except ImportError:  # very old Python: fall back to the computer's own timezone
     ZoneInfo = None
 
 # Give up on an agent that has not answered after this many seconds.
+__version__ = "0.1.0"
+
 TIMEOUT = 30
 
 # Used to turn "Dec" into month number 12.
@@ -819,6 +821,7 @@ def main():
                     help="only this agent (%s); repeat or comma-separate" % ", ".join(a[0] for a in AGENTS))
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     ap.add_argument("-w", "--watch", type=int, metavar="SECS", help="refresh every SECS seconds")
+    ap.add_argument("-V", "--version", action="version", version="fuel " + __version__)
     ap.add_argument("--no-color", action="store_true")
     ap.add_argument("--no-anim", action="store_true", help="plain output, no spinner or growing bars")
     ap.add_argument("-l", "--list", action="store_true",
@@ -865,7 +868,8 @@ def main():
         pass
 
 
-if __name__ == "__main__":
+def cli():
+    """Entry point for the installed `fuel` command."""
     try:
         main()
     except BrokenPipeError:
@@ -874,3 +878,7 @@ if __name__ == "__main__":
         # final flush does not complain either.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
         sys.exit(0)
+
+
+if __name__ == "__main__":
+    cli()
