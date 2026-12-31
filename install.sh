@@ -7,7 +7,8 @@
 # Set FUEL_INSTALL_DIR to install somewhere other than ~/.local/bin.
 set -eu
 
-URL="https://raw.githubusercontent.com/starvader13/fuel/main/fuel.py"
+# The script comes from the latest GitHub release.
+URL="https://github.com/starvader13/fuel/releases/latest/download/fuel.py"
 DIR="${FUEL_INSTALL_DIR:-$HOME/.local/bin}"
 
 if ! command -v python3 >/dev/null 2>&1; then

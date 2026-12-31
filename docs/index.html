@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fuel: how much quota is left on your LLM agents</title>
+<meta name="description" content="One command that shows how much quota is left on Claude Code, Codex, Antigravity, Grok and more, and when each limit resets.">
+<meta property="og:title" content="fuel">
+<meta property="og:description" content="One command that shows how much quota is left on every LLM coding agent you use.">
+<meta property="og:image" content="https://starvader13.github.io/fuel/poster.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  :root {
+    --bg: #0d131c; --panel: #121923; --line: #263241; --text: #e6edf3;
+    --muted: #8b98a8; --green: #74e0b0; --yellow: #f2c572; --red: #ff7b7b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 72px 24px 96px; }
+  code, pre, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  h1 { font-size: 64px; line-height: 1; margin: 0 0 20px; letter-spacing: -0.03em; }
+  h1 span { color: var(--green); }
+  .lead { font-size: 22px; color: var(--muted); max-width: 620px; margin: 0 0 36px; text-wrap: balance; }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted);
+       font-weight: 600; margin: 64px 0 16px; }
+  .install {
+    display: flex; align-items: center; gap: 12px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 10px; padding: 14px 14px 14px 18px;
+  }
+  .install code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font-size: 15px; }
+  .install code::before { content: "$ "; color: var(--green); }
+  button {
+    font: inherit; font-size: 14px; color: var(--bg); background: var(--green); border: 0;
+    border-radius: 6px; padding: 8px 14px; cursor: pointer; font-weight: 600; flex: none;
+  }
+  button:hover { filter: brightness(1.08); }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+  .hint { color: var(--muted); font-size: 15px; margin: 12px 0 0; }
+  video { width: 100%; height: auto; display: block; border-radius: 12px; border: 1px solid var(--line);
+          margin-top: 48px; background: var(--panel); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; list-style: none; }
+  .tools li { border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px; font-size: 15px; }
+  pre { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px;
+        overflow-x: auto; font-size: 14.5px; line-height: 1.7; margin: 0; }
+  pre .c { color: var(--muted); }
+  a { color: var(--green); }
+  footer { margin-top: 72px; color: var(--muted); font-size: 15px; display: flex; gap: 20px; flex-wrap: wrap; }
+  @media (max-width: 560px) { h1 { font-size: 46px; } .lead { font-size: 19px; } main { padding-top: 48px; } }
+  @media (prefers-reduced-motion: reduce) { video { display: none; } .still { display: block !important; } }
+  .still { display: none; width: 100%; border-radius: 12px; border: 1px solid var(--line); margin-top: 48px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>fuel<span>.</span></h1>
+  <p class="lead">One command that shows how much quota is left on every LLM coding agent you use, and when each limit resets.</p>
+
+  <div class="install">
+    <code id="cmd">curl -fsSL https://raw.githubusercontent.com/starvader13/fuel/main/install.sh | sh</code>
+    <button type="button" id="copy">Copy</button>
+  </div>
+  <p class="hint">macOS and Linux. Needs Python 3.9 or newer, nothing else. Then run <code>fuel</code>.</p>
+
+  <video autoplay loop muted playsinline poster="poster.jpg" aria-label="fuel running in a terminal, bars filling in for four agents">
+    <source src="demo.mp4" type="video/mp4">
+  </video>
+  <img class="still" src="poster.jpg" alt="fuel showing remaining quota for four agents">
+
+  <h2>Why</h2>
+  <div class="grid">
+    <div class="card"><h3>Know before you dispatch</h3><p>Running several subscriptions side by side? See which one has room before an agent dies mid-task.</p></div>
+    <div class="card"><h3>Reads nothing it shouldn't</h3><p>It asks each tool's own command. No login tokens are read from disk or the keychain.</p></div>
+    <div class="card"><h3>Built for scripts too</h3><p><code>fuel --json</code> gives orchestrators the same numbers in one call.</p></div>
+  </div>
+
+  <h2>Works with</h2>
+  <ul class="tools">
+    <li>Claude Code</li><li>Codex</li><li>Antigravity</li><li>Grok</li>
+    <li>Kilo</li><li>OpenCode Go</li><li>Factory Droid</li><li>OpenRouter</li>
+  </ul>
+
+  <h2>Use</h2>
+<pre>fuel                  <span class="c"># every tool it can find</span>
+fuel -a claude,codex  <span class="c"># only these</span>
+fuel --list           <span class="c"># what is supported and what each needs</span>
+fuel --watch 60       <span class="c"># refresh every minute</span>
+fuel --json           <span class="c"># for scripts and orchestrators</span></pre>
+
+  <footer>
+    <a href="https://github.com/starvader13/fuel">GitHub</a>
+    <a href="https://github.com/starvader13/fuel#readme">Docs</a>
+    <a href="https://github.com/starvader13/fuel/releases">Releases</a>
+    <span>MIT licensed</span>
+  </footer>
+</main>
+<script>
+  document.getElementById("copy").addEventListener("click", function () {
+    var b = this;
+    navigator.clipboard.writeText(document.getElementById("cmd").textContent).then(function () {
+      b.textContent = "Copied";
+      setTimeout(function () { b.textContent = "Copy"; }, 1500);
+    });
+  });
+</script>
+</body>
+</html>

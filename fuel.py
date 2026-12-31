@@ -56,7 +56,7 @@ except ImportError:  # very old Python: fall back to the computer's own timezone
     ZoneInfo = None
 
 # Give up on an agent that has not answered after this many seconds.
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 
 TIMEOUT = 30
 

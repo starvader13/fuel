@@ -2,6 +2,8 @@
 
 See how much quota is left on your LLM coding agents, in one command.
 
+[Website](https://starvader13.github.io/fuel/) · [Releases](https://github.com/starvader13/fuel/releases)
+
 ![fuel showing remaining quota for four agents](assets/demo.gif)
 
 ## Install
