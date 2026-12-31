@@ -2,6 +2,7 @@ name: test
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -20,18 +21,33 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        python: ["3.9", "3.11", "3.13"]
-        exclude:
-          # macos-latest runs on Apple silicon, and setup-python has no Python
-          # 3.9 build for it. Python 3.9 is still tested on Linux.
-          - os: macos-latest
-            python: "3.9"
+        python: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+
+      - name: Check that fuel.py compiles
+        run: python -m py_compile fuel.py
+
+      - name: Run the tests
+        run: python -B -m unittest discover -s tests -v
+
+      - name: Check the install script's syntax
+        run: sh -n install.sh
+
+  # Python 3.9 is the oldest version fuel supports. The hosted runners no
+  # longer offer it through setup-python, so it runs in the official
+  # python:3.9 container instead.
+  python39:
+    name: ubuntu-latest / Python 3.9 (container)
+    runs-on: ubuntu-latest
+    container: python:3.9-slim
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
 
       - name: Check that fuel.py compiles
         run: python -m py_compile fuel.py
