@@ -13,114 +13,132 @@
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <style>
-  :root {
-    --bg: #0d131c; --panel: #121923; --line: #263241; --text: #e6edf3;
-    --muted: #8b98a8; --green: #74e0b0; --yellow: #f2c572; --red: #ff7b7b;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--bg); color: var(--text);
-    font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
-    -webkit-font-smoothing: antialiased;
-  }
-  main { max-width: 880px; margin: 0 auto; padding: 72px 24px 96px; }
-  code, pre, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
-  h1 { font-size: 64px; line-height: 1; margin: 0 0 20px; letter-spacing: -0.03em; }
-  h1 span { color: var(--green); }
-  .lead { font-size: 22px; color: var(--muted); max-width: 620px; margin: 0 0 36px; text-wrap: balance; }
-  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted);
-       font-weight: 600; margin: 64px 0 16px; }
-  .install {
-    display: flex; align-items: center; gap: 12px; background: var(--panel);
-    border: 1px solid var(--line); border-radius: 10px; padding: 14px 14px 14px 18px;
-  }
-  .install code { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; }
-  .install code::before { content: "$ "; color: var(--green); }
-  button {
-    font: inherit; font-size: 14px; color: var(--bg); background: var(--green); border: 0;
-    border-radius: 6px; padding: 8px 14px; cursor: pointer; font-weight: 600; flex: none;
-  }
-  button:hover { filter: brightness(1.08); }
-  button:focus-visible, a:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
-  .hint { color: var(--muted); font-size: 15px; margin: 12px 0 0; }
-  video { width: 100%; height: auto; display: block; border-radius: 12px; border: 1px solid var(--line);
-          margin-top: 48px; background: var(--panel); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
-  .card h3 { margin: 0 0 6px; font-size: 17px; }
-  .card p { margin: 0; color: var(--muted); font-size: 15px; }
-  .tools { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; list-style: none; }
-  .tools li { border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px; font-size: 15px; }
-  .usage { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-           padding: 10px 18px; margin: 0; }
-  .usage div { display: flex; flex-wrap: wrap; gap: 2px 20px; padding: 7px 0; font-size: 14.5px; }
-  .usage dt { flex: 0 0 200px; margin: 0; }
-  .usage dd { margin: 0; color: var(--muted); font-family: inherit; }
-  a { color: var(--green); }
-  footer { margin-top: 72px; color: var(--muted); font-size: 15px; display: flex; gap: 20px; flex-wrap: wrap; }
-  @media (max-width: 560px) {
-    h1 { font-size: 46px; } .lead { font-size: 19px; } main { padding-top: 48px; }
-    .install { flex-direction: column; align-items: stretch; padding: 14px; }
-    .install code { font-size: 13.5px; }
-    .usage dt { flex-basis: 100%; }
-  }
-  @media (prefers-reduced-motion: reduce) { video { display: none; } .still { display: block !important; } }
-  .still { display: none; width: 100%; border-radius: 12px; border: 1px solid var(--line); margin-top: 48px; }
+:root{color-scheme:dark;--paper:#171816;--ink:#f5f1e8;--muted:#b6b5a9;--line:#41433b;--accent:#ffc488;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main,header,footer{width:min(1184px,calc(100% - 80px));margin:auto}
+header,footer,.brand,.nav,.caption,.install{display:flex;align-items:center}
+header,footer,.caption{justify-content:space-between}
+header{height:78px;border-bottom:1px solid var(--line)}
+.brand{font:bold 32px/1 Georgia,serif;letter-spacing:-2px;gap:12px}
+.mark{display:inline-block;width:26px;height:20px;background:linear-gradient(var(--accent),var(--accent)) top left/100% 4px,linear-gradient(var(--accent),var(--accent)) center left/72% 4px,linear-gradient(var(--accent),var(--accent)) bottom left/40% 4px;background-repeat:no-repeat}
+.nav{gap:24px}a{color:inherit;text-underline-offset:4px}.nav a{text-decoration:none}.nav a:hover{text-decoration:underline}
+code,.label,button,.terminal,.nav,footer{font-family:var(--mono)}
+.label,.caption{font-size:11px;letter-spacing:.12em;text-transform:uppercase}.label{color:var(--accent)}
+.nav,footer{font-size:13px}
+.hero{display:grid;grid-template-columns:.88fr 1.12fr;align-items:center;gap:5%;padding:64px 0}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(52px,5.6vw,84px);line-height:1.02;letter-spacing:-.065em;margin:18px 0}
+h1 em{display:block;font:italic 1.1em/.98 Georgia,serif;letter-spacing:-.055em;color:var(--accent)}
+.lead{font-size:18px;color:#d7d7cc;max-width:42ch}
+.install{background:#242520;border:1px solid #55564b;border-radius:5px;padding:12px;gap:14px;margin:26px 0 9px}
+.install code{min-width:0;overflow-wrap:anywhere;flex:1;font-size:13px}
+button{cursor:pointer;font-size:12px;border-radius:3px}.copy{background:var(--accent);color:#251e17;border:0;padding:10px 14px}
+.hint{font:12px/1.6 var(--mono);color:var(--muted)}
+.terminal{margin:0;min-width:0;border:1px solid #56594c;border-radius:8px;background:#10120f;box-shadow:6px 7px 0 #21231e;overflow:hidden}
+.caption{border-bottom:1px solid #393c32;background:#20221c;padding:11px 20px;color:#d7d8cb}
+.replay{border:0;background:transparent;color:var(--muted);padding:5px}
+.screen{padding:20px 24px 24px;font-size:14px}.prompt{color:var(--accent);margin-bottom:18px}.cursor{display:inline-block;background:var(--accent);width:7px;height:14px;vertical-align:-2px}
+.agent+.agent{border-top:1px dashed #373a32;padding-top:13px;margin-top:13px}
+.plan,.reset,.window{color:var(--muted)}.reading{display:grid;grid-template-columns:7ch max-content minmax(0,1fr);gap:0 1.4ch;align-items:center;margin-top:6px}
+.blocks{font-family:Menlo,Consolas,monospace;white-space:nowrap;letter-spacing:0}.empty{color:#51554b}.reset{grid-column:2/-1;font-size:12px;min-width:0}.reading [data-left]{white-space:nowrap}.good{color:#9fdfa9}.mid{color:#f2cf7a}.low{color:#ff9186}
+.reference{display:grid;grid-template-columns:1fr 1fr;gap:6%;border-top:1px solid var(--line);padding:36px 0 44px}
+h2{font:normal 34px/1.2 Georgia,serif;letter-spacing:-.035em;margin-bottom:18px}
+h3{font:13px var(--mono);color:var(--accent);margin:18px 0 6px}
+.reference p,dd{color:var(--muted);font-size:15px}.reference p+p{margin-top:8px}
+dl{margin:0}dl div{display:grid;grid-template-columns:21ch 1fr;gap:8px;border-top:1px solid var(--line);padding:9px 0}dt{font-size:14px}dd{margin:0}
+footer{border-top:1px solid var(--line);padding:18px 0 25px;color:var(--muted)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:900px){.hero,.reference{grid-template-columns:1fr;gap:30px}.hero{padding:30px 0}.lead{max-width:54ch}}
+@media(max-width:560px){main,header,footer{width:calc(100% - 32px)}header{height:54px}.nav{gap:16px}.hero{gap:22px;padding:22px 0 30px}h1{font-size:44px;margin:9px 0}h1 em{display:inline}.lead{font-size:16px}.install{margin-top:16px}.screen{padding:15px;font-size:13px}.reading{column-gap:1ch}.reset{grid-column:1/-1;font-size:12px}.reference{padding:26px 0}dl div{grid-template-columns:1fr 1fr}.caption{padding:7px 14px}}
+@media(prefers-reduced-motion:reduce){.replay{display:none}}
 </style>
 </head>
 <body>
+<header><div class="brand"><span class="mark" aria-hidden="true"></span>fuel</div><nav class="nav"><a href="https://github.com/starvader13/fuel/releases">Releases</a><a href="https://github.com/starvader13/fuel">GitHub ↗</a></nav></header>
 <main>
-  <h1>fuel<span>.</span></h1>
-  <p class="lead">One command that shows how much quota is left on every LLM coding agent you use, and when each limit resets.</p>
-
-  <div class="install">
-    <code id="cmd">curl -fsSL https://raw.githubusercontent.com/starvader13/fuel/main/install.sh | sh</code>
-    <button type="button" id="copy">Copy</button>
-  </div>
-  <p class="hint">macOS and Linux. Needs Python 3.9 or newer, nothing else. Then run <code>fuel</code>.</p>
-
-  <video autoplay loop muted playsinline poster="poster.jpg" aria-label="fuel running in a terminal, bars filling in for four agents">
-    <source src="demo.mp4" type="video/mp4">
-  </video>
-  <img class="still" src="poster.jpg" alt="fuel showing remaining quota for four agents">
-
-  <h2>Why</h2>
-  <div class="grid">
-    <div class="card"><h3>Know before you dispatch</h3><p>Running several subscriptions side by side? See which one has room before an agent dies mid-task.</p></div>
-    <div class="card"><h3>Reads nothing it shouldn't</h3><p>It asks each tool's own command. No login tokens are read from disk or the keychain.</p></div>
-    <div class="card"><h3>Built for scripts too</h3><p><code>fuel --json</code> gives orchestrators the same numbers in one call.</p></div>
-  </div>
-
-  <h2>Works with</h2>
-  <ul class="tools">
-    <li>Claude Code</li><li>Codex</li><li>Antigravity</li><li>Grok</li>
-    <li>Kilo</li><li>OpenCode Go</li><li>Factory Droid</li><li>OpenRouter</li>
-  </ul>
-
-  <h2>Use</h2>
-  <dl class="usage">
-    <div><dt><code>fuel</code></dt><dd>every tool it can find</dd></div>
-    <div><dt><code>fuel -a claude,codex</code></dt><dd>only these</dd></div>
-    <div><dt><code>fuel --list</code></dt><dd>what is supported and what each needs</dd></div>
-    <div><dt><code>fuel --watch 60</code></dt><dd>refresh every minute</dd></div>
-    <div><dt><code>fuel --json</code></dt><dd>for scripts and orchestrators</dd></div>
-  </dl>
-
-  <footer>
-    <a href="https://github.com/starvader13/fuel">GitHub</a>
-    <a href="https://github.com/starvader13/fuel#readme">Docs</a>
-    <a href="https://github.com/starvader13/fuel/releases">Releases</a>
-    <span>MIT licensed</span>
-  </footer>
-</main>
+<section class="hero">
+<div><span class="label">Coding agent quota monitor</span>
+<h1>Which agent <em>has room?</em></h1>
+<p class="lead">Run <code>fuel</code> to see how much quota each coding agent has left and when it resets, before you dispatch the next job.</p>
+<div class="install"><code id="cmd">curl -fsSL https://raw.githubusercontent.com/starvader13/fuel/main/install.sh | sh</code><button class="copy" id="copy" aria-live="polite">Copy</button></div>
+<p class="hint">macOS or Linux · Python 3.9+ · No other dependencies</p></div>
+<figure class="terminal"><figcaption class="caption"><span>Terminal / sample run</span><button class="replay" id="replay">↻ Replay</button></figcaption><div class="screen">
+<div class="prompt">$ <span id="typed">fuel</span><span class="cursor"></span></div>
+<div class="agent"><strong>Claude Code</strong><span class="plan"> · max</span>
+<div class="reading good"><span class="window">session</span><span class="blocks" aria-hidden="true"><span>█████████████████</span><span class="empty">░░░</span></span><span data-left="85">85% left</span><span class="reset">resets in 3h 12m (1:12pm)</span></div>
+<div class="reading good"><span class="window">week</span><span class="blocks" aria-hidden="true"><span>████████████</span><span class="empty">░░░░░░░░</span></span><span data-left="60">60% left</span><span class="reset">resets in 4d 0h (Fri 12 Jun 10:00am) · ~15%/day</span></div>
+</div>
+<div class="agent"><strong>Codex</strong><span class="plan"> · plus</span>
+<div class="reading low"><span class="window">session</span><span class="blocks" aria-hidden="true"><span>███</span><span class="empty">░░░░░░░░░░░░░░░░░</span></span><span data-left="15">15% left</span><span class="reset">resets in 48m (10:48am)</span></div>
+<div class="reading mid"><span class="window">week</span><span class="blocks" aria-hidden="true"><span>████████</span><span class="empty">░░░░░░░░░░░░</span></span><span data-left="40">40% left</span><span class="reset">resets in 2d 0h (Wed 10 Jun 10:00am) · ~20%/day</span></div>
+</div>
+</div></figure></section>
+<div class="reference"><section><h2>Supported tools</h2>
+<h3>Via the signed-in CLI</h3><p>Claude Code, Codex, Antigravity, Grok and Kilo.</p>
+<p>fuel asks each tool’s own command. It never reads login tokens from disk or the keychain.</p>
+<h3>Via a provider API key</h3><p>OpenCode Go, Factory Droid and OpenRouter.</p><p>Set the provider’s key in an environment variable. fuel sends it only to that provider.</p>
+</section><section><h2>Command reference</h2><dl>
+<div><dt><code>fuel</code></dt><dd>Check every available tool</dd></div>
+<div><dt><code>fuel -a claude,codex</code></dt><dd>Check selected agents</dd></div>
+<div><dt><code>fuel --list</code></dt><dd>List tools and requirements</dd></div>
+<div><dt><code>fuel --watch 60</code></dt><dd>Refresh every minute</dd></div>
+<div><dt><code>fuel --json</code></dt><dd>Read quota from a script</dd></div>
+<div><dt><code>fuel --no-anim</code></dt><dd>Skip the animation</dd></div>
+</dl></section></div></main>
+<footer><span>fuel / MIT licensed</span><a href="https://github.com/starvader13/fuel">Source code ↗</a></footer>
 <script>
-  document.getElementById("copy").addEventListener("click", function () {
-    var b = this;
-    navigator.clipboard.writeText(document.getElementById("cmd").textContent).then(function () {
-      b.textContent = "Copied";
-      setTimeout(function () { b.textContent = "Copy"; }, 1500);
+const copy = document.querySelector('#copy');
+copy.onclick = async () => {
+  const command = document.querySelector('#cmd');
+  try {
+    await navigator.clipboard.writeText(command.textContent);
+    copy.textContent = 'Copied';
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents(command);
+    const selection = getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    copy.textContent = document.execCommand('copy') ? 'Copied' : 'Selected';
+  }
+  setTimeout(() => copy.textContent = 'Copy', 1600);
+};
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const readings = [...document.querySelectorAll('.reading')];
+const typed = document.querySelector('#typed');
+let timer;
+function draw(progress) {
+  for (const row of readings) {
+    const value = row.querySelector('[data-left]');
+    const left = Number(value.dataset.left) * progress;
+    const count = Math.round(left / 5);
+    const bar = row.querySelector('.blocks');
+    bar.firstElementChild.textContent = '█'.repeat(count);
+    bar.lastElementChild.textContent = '░'.repeat(20 - count);
+    value.textContent = Math.round(left) + '% left';
+  }
+}
+function replay() {
+  clearInterval(timer);
+  let step = 0;
+  const plans = document.querySelectorAll('.plan');
+  if (motion.matches) return;
+  timer = setInterval(() => {
+    step++;
+    typed.textContent = 'fuel'.slice(0, step);
+    plans.forEach(plan => {
+      plan.dataset.original ??= plan.textContent;
+      plan.textContent = step < 6 ? ' ' + '⠋⠙⠹⠸'[step % 4] : plan.dataset.original;
     });
-  });
-</script>
-</body>
-</html>
+    draw(Math.min(1, .45 + step / 28));
+    if (step >= 16 || motion.matches) {
+      clearInterval(timer);
+      typed.textContent = 'fuel';
+      plans.forEach(plan => plan.textContent = plan.dataset.original);
+      draw(1);
+    }
+  }, 65);
+}
+document.querySelector('#replay').onclick = replay;
+replay();
+</script></body></html>
