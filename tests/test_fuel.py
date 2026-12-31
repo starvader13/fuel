@@ -1210,7 +1210,7 @@ class ToJsonTests(unittest.TestCase):
         w = json.loads(fuel.to_json([r]))[0]["windows"][0]
         row = fuel.render_agent(r, False).split("\n")[1]
 
-        # Both say the quota has refilled...
+        # Both say the limit has refilled...
         self.assertEqual((w["used_percent"], w["left_percent"]), (0.0, 100.0))
         self.assertIn("%3.0f%% left" % w["left_percent"], row)
         self.assertIn(FULL * 20, row)

@@ -1,10 +1,10 @@
 # fuel
 
-See how much quota is left on your LLM coding agents, in one command.
+See how much usage is left on your LLM coding agents, in one command.
 
 [Website](https://starvader13.github.io/fuel/) · [Releases](https://github.com/starvader13/fuel/releases)
 
-![fuel showing remaining quota for four agents](assets/demo.gif)
+![fuel showing the usage left on four agents](assets/demo.gif)
 
 ## Install
 
@@ -59,7 +59,7 @@ is left divided by the days until the reset.
 
 ## Claude skill
 
-`skills/fuel/SKILL.md` teaches Claude Code to check your quota with `fuel`
+`skills/fuel/SKILL.md` teaches Claude Code to check your usage with `fuel`
 when you ask things like "how much Codex do I have left?". To install it:
 
 ```sh

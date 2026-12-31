@@ -1,11 +1,11 @@
 ---
 name: fuel
-description: Check how much quota is left on the user's LLM coding agents (Claude Code, Codex, Antigravity, Grok, Kilo, OpenCode Go, Factory Droid, OpenRouter) using the `fuel` command. Use when the user asks how much usage, quota, limit, credits or balance they have left, when a limit resets, whether they are about to run out, or which agent has the most room for a task.
+description: Check how much usage is left on the user's LLM coding agents (Claude Code, Codex, Antigravity, Grok, Kilo, OpenCode Go, Factory Droid, OpenRouter) using the `fuel` command. Use when the user asks how much usage, quota, limit, credits or balance they have left, when a limit resets, whether they are about to run out, or which agent has the most room for a task.
 ---
 
 # fuel
 
-`fuel` reports the remaining quota for every supported LLM agent on this
+`fuel` reports how much usage is left on every supported LLM agent on this
 machine: percent left per window (session, week, month), when each window
 resets, and dollar balances where a tool has no percentage limit.
 

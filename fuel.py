@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""fuel - show how much quota is left on the LLM agents installed on this machine.
+"""fuel - show how much usage is left on the LLM agents installed on this machine.
 
 HOW IT WORKS (read this first)
 ------------------------------
@@ -27,7 +27,7 @@ HOW IT WORKS (read this first)
 
        {"plan": "plus", "windows": [ {label, used, resets_at, reset_text}, ... ]}
 
-   A "window" is one quota period, e.g. the 5-hour session or the week.
+   A "window" is one limit period, e.g. the 5-hour session or the week.
 
 3. collect() runs all collectors at the same time, and render() draws the bars.
 
@@ -56,7 +56,7 @@ except ImportError:  # very old Python: fall back to the computer's own timezone
     ZoneInfo = None
 
 # Give up on an agent that has not answered after this many seconds.
-__version__ = "0.1.3"
+__version__ = "0.1.4"
 
 TIMEOUT = 30
 
@@ -65,7 +65,7 @@ MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", 
 
 
 def window(label, used, resets_at=None, reset_text=None):
-    """Build one quota window in the common shape every collector returns.
+    """Build one usage window in the common shape every collector returns.
 
     label       name shown on the left, e.g. "session" or "week"
     used        percent used so far (0-100); forced into that range just in case
@@ -242,7 +242,7 @@ def claude():
 # Codex has no "usage" command. Instead we start `codex app-server`, a mode in
 # which Codex accepts small JSON messages on its input and answers on its
 # output (one JSON object per line). We send three messages, read the answer,
-# then stop the process. This does not use any of your quota.
+# then stop the process. This does not count against your limits.
 
 def codex():
     p = subprocess.Popen(["codex", "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -334,7 +334,7 @@ def codex():
 
 # =============================================================== Antigravity
 # `agy usage --json` returns groups of models; each group has "buckets"
-# (quota windows) that report the fraction REMAINING, from 0.0 to 1.0.
+# (usage windows) that report the fraction REMAINING, from 0.0 to 1.0.
 
 def antigravity():
     out = subprocess.run(["agy", "usage", "--json"], capture_output=True, text=True,
@@ -506,7 +506,7 @@ def kilo():
 #
 # HOW TO ADD A NEW TOOL
 # ---------------------
-# 1. Find out how the tool reports its quota (a subcommand, a JSON flag, ...).
+# 1. Find out how the tool reports its usage (a subcommand, a JSON flag, ...).
 # 2. Write a collector function above this list. It must return
 #        {"plan": <plan name or None>, "windows": [window(...), ...]}
 #    and should raise RuntimeError("reason") if the tool gives no usable answer.
@@ -642,7 +642,7 @@ LABEL_W = 17  # len("week (all models)")
 def left_now(w, now):
     """(percent left, reset time) for a bar row, as of `now`. One rule shared
     by the terminal display and --json so the two can never disagree:
-      - reset time passed within the last day -> the quota has refilled: 100% left
+      - reset time passed within the last day -> the limit has refilled: 100% left
       - reset time further in the past        -> a stale or placeholder date: ignore it
     """
     left, resets = 100 - w["used"], w["resets_at"]
@@ -910,7 +910,7 @@ def to_json(results):
 
 def main():
     """Read the command-line flags, then print once, as JSON, or on repeat."""
-    ap = argparse.ArgumentParser(prog="fuel", description="Show remaining quota for your LLM agents.")
+    ap = argparse.ArgumentParser(prog="fuel", description="Show how much usage is left on your LLM agents.")
     ap.add_argument("-a", "--agent", action="append", metavar="NAME",
                     help="only this agent (%s); repeat or comma-separate" % ", ".join(a[0] for a in AGENTS))
     ap.add_argument("--json", action="store_true", help="machine-readable output")

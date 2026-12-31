@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fuel-cli"
-description = "Show how much quota is left on your LLM coding agents."
+description = "Show how much usage is left on your LLM coding agents."
 readme = "README.md"
 requires-python = ">=3.9"
 license = {text = "MIT"}
