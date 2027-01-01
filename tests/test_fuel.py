@@ -12,6 +12,7 @@ Nothing here talks to a real agent or to the network:
 API keys are fake values set with patch.dict; the real environment is not read.
 """
 import contextlib
+import http.client
 import io
 import json
 import os
@@ -1618,7 +1619,9 @@ class MainTests(FakeAgentsCase):
     def test_new_version_is_announced_on_a_terminal_only(self):
         self.latest_version.return_value = "999.0"
         line = "fuel 999.0 is available (you have %s). Run: fuel --update" % fuel.__version__
-        with mock.patch.dict(os.environ):
+        # Running from this repository it cannot update itself, so it gives the address instead.
+        self.assertTrue(fuel.UpdateCheck().message().endswith(fuel.RELEASES))
+        with mock.patch.object(fuel, "installed_by_script", return_value=True), mock.patch.dict(os.environ):
             os.environ.pop("FUEL_NO_UPDATE_CHECK", None)
             out, _ = self.run_main("--no-anim", stdout=FakeTerminal())
             self.assertTrue(out.endswith("\n\n" + line + "\n"))
@@ -1657,6 +1660,9 @@ class LatestVersionTests(unittest.TestCase):
         self.assertGreater(fuel.version_tuple("v0.1.10"), fuel.version_tuple("0.1.9"))
 
 
+SKILL_TEXT = "curl https://raw.githubusercontent.com/starvader13/fuel/main/install.sh"
+
+
 class InstalledCopyCase(unittest.TestCase):
     """Everything happens in a temporary home folder; nothing real is deleted."""
 
@@ -1680,6 +1686,17 @@ class InstalledCopyCase(unittest.TestCase):
             f.write(text)
         os.chmod(path, 0o755)
 
+    def in_tool_folder(self, name, marker):
+        """Pretend fuel runs from a private environment made by uv or pipx."""
+        prefix = os.path.join(self.home, "tools", name)
+        module = os.path.join(prefix, "lib", "fuel.py")
+        self.write(module, "")
+        self.write(os.path.join(prefix, marker), "")
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(fuel, "__file__", module))
+        stack.enter_context(mock.patch.object(fuel.sys, "prefix", prefix))
+        return stack
+
     def run_fuel(self, *argv, answer=None):
         """Run `fuel ...`; answer=None means there is no terminal to ask on."""
         out, err = io.StringIO(), io.StringIO()
@@ -1698,7 +1715,7 @@ class UninstallTests(InstalledCopyCase):
         return self.run_fuel("--uninstall", *argv, answer=answer)
 
     def test_removes_command_and_skill(self):
-        self.write(self.skill, "github.com/starvader13/fuel")
+        self.write(self.skill, SKILL_TEXT)
         code, out, _ = self.run_uninstall(answer="y")
         self.assertEqual(code, 0)
         self.assertIn(self.script, out)
@@ -1722,7 +1739,7 @@ class UninstallTests(InstalledCopyCase):
         source = os.path.join(self.home, "repo", "fuel.py")
         skill_source = os.path.join(self.home, "repo", "skill", "SKILL.md")
         self.write(source, "source")
-        self.write(skill_source, "starvader13/fuel")
+        self.write(skill_source, SKILL_TEXT)
         os.remove(self.script)
         os.symlink(source, self.script)
         os.makedirs(os.path.dirname(self.folder))
@@ -1734,11 +1751,11 @@ class UninstallTests(InstalledCopyCase):
         self.assertTrue(os.path.exists(skill_source))
 
     def test_keeps_other_files_and_unrelated_skills(self):
-        self.write(self.skill, "someone else's fuel skill")
+        self.write(self.skill, "my own skill, see github.com/starvader13/fuel")
         self.run_uninstall("-y")
         self.assertTrue(os.path.exists(self.skill))
         self.write(self.script, "again")
-        self.write(self.skill, "starvader13/fuel")
+        self.write(self.skill, SKILL_TEXT)
         notes = os.path.join(self.folder, "notes.md")
         self.write(notes, "mine")
         self.run_uninstall("-y")
@@ -1755,17 +1772,48 @@ class UninstallTests(InstalledCopyCase):
         self.assertTrue(os.path.exists(source))
 
     def test_uv_and_pipx_do_their_own_removal(self):
-        for marker, command in (("uv-receipt.toml", ["uv", "tool", "uninstall", "fuel-cli"]),
-                                ("pipx_metadata.json", ["pipx", "uninstall", "fuel-cli"])):
-            path = os.path.join(self.home, marker)
-            self.write(path, "")
-            for status in (0, 2):
-                with self.subTest(marker=marker, status=status), patch_run(returncode=status) as run:
+        self.write(self.skill, SKILL_TEXT)
+        for status in (2, 0):
+            for name, marker, command in (
+                    ("fuel-cli", "uv-receipt.toml", ["uv", "tool", "uninstall", "fuel-cli"]),
+                    ("fuel-cli-x", "pipx_metadata.json", ["pipx", "uninstall", "fuel-cli-x"])):
+                with self.subTest(marker=marker, status=status), self.in_tool_folder(name, marker), \
+                        patch_run(returncode=status) as run:
                     code, _, _ = self.run_uninstall("-y")
                     run.assert_called_once_with(command)
                     self.assertEqual(code, 1 if status else 0)
-            os.remove(path)
+                    if status:  # a failure leaves everything in place
+                        self.assertTrue(os.path.exists(self.skill))
+        self.assertFalse(os.path.exists(self.skill))
         self.assertTrue(os.path.exists(self.script))  # never deleted directly
+
+    def test_temporary_pipx_run_copy_touches_nothing(self):
+        self.write(self.skill, SKILL_TEXT)
+        for action in ("--uninstall", "--update"):
+            with self.subTest(action=action), patch_run() as run, \
+                    self.in_tool_folder("f1e2653c5daf9ea", "pipx_metadata.json"):
+                self.assertEqual(self.run_fuel(action, "-y")[0], 1)
+                run.assert_not_called()
+        self.assertTrue(os.path.exists(self.skill))
+
+    def test_script_run_by_another_tools_python_is_not_mistaken_for_it(self):
+        with self.in_tool_folder("fuel-cli", "uv-receipt.toml"), \
+                mock.patch.object(fuel, "__file__", self.script), patch_run() as run:
+            self.assertEqual(self.run_uninstall("-y")[0], 0)
+            run.assert_not_called()
+        self.assertFalse(os.path.exists(self.script))
+
+    def test_real_run_through_a_link_deletes_only_the_link(self):
+        """Nothing faked: relies on Python keeping the link's path in __file__."""
+        source = os.path.join(self.home, "repo", "fuel")
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fuel.py")) as f:
+            self.write(source, f.read())
+        os.remove(self.script)
+        os.symlink(source, self.script)
+        done = subprocess.run([sys.executable, self.script, "--uninstall", "-y"], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertFalse(os.path.lexists(self.script))
+        self.assertTrue(os.path.exists(source))
 
     def test_failure_is_reported(self):
         with mock.patch.object(fuel.os, "remove", side_effect=PermissionError("denied")):
@@ -1775,8 +1823,11 @@ class UninstallTests(InstalledCopyCase):
         self.assertNotIn("fuel is removed", out)
 
 
+NEW = b"#!/usr/bin/env python3\nprint('fuel 999.0')\n"
+
+
 class UpdateTests(InstalledCopyCase):
-    def run_update(self, latest="999.0", download=b"print('fuel 999.0')"):
+    def run_update(self, latest="999.0", download=NEW):
         response = mock.MagicMock()
         response.__enter__.return_value.read.return_value = download
         with mock.patch.object(fuel, "latest_version", side_effect=[latest]), \
@@ -1792,7 +1843,7 @@ class UpdateTests(InstalledCopyCase):
         code, out, _ = self.run_update()
         self.assertEqual(code, 0)
         self.assertIn("to 999.0", out)
-        self.assertEqual(self.installed(), "print('fuel 999.0')")
+        self.assertEqual(self.installed(), NEW.decode())
         self.assertTrue(os.access(self.script, os.X_OK))
 
     def test_already_up_to_date(self):
@@ -1803,7 +1854,8 @@ class UpdateTests(InstalledCopyCase):
 
     def test_problems_leave_the_old_version_in_place(self):
         for kwargs in ({"latest": OSError("offline")}, {"download": b""}, {"download": b"<html>"},
-                       {"download": b"print('fuel 1.0')"}):
+                       {"download": NEW.replace(b"999", b"1")}, {"download": NEW[NEW.index(b"print"):]},
+                       {"download": NEW + b"raise SystemExit(1)"}, {"download": NEW + b"import sys; sys.stdout.buffer.write(b'\\xff')"}):
             with self.subTest(**kwargs):
                 code, _, err = self.run_update(**kwargs)
                 self.assertEqual(code, 1)
@@ -1821,15 +1873,23 @@ class UpdateTests(InstalledCopyCase):
         self.assertTrue(os.path.islink(self.script))
         self.assertEqual(self.installed(), "source")
 
+    def test_download_cut_off_partway(self):
+        error = http.client.IncompleteRead(b"#!")
+        with mock.patch.object(fuel, "latest_version", return_value="999.0"), \
+                mock.patch.object(fuel.urllib.request, "urlopen", side_effect=error):
+            code, _, err = self.run_fuel("--update")
+        self.assertEqual(code, 1)
+        self.assertIn("still installed", err)
+        self.assertEqual(self.installed(), "the program")
+
     def test_uv_and_pipx_do_their_own_update(self):
-        for marker, command in (("uv-receipt.toml", ["uv", "tool", "upgrade", "fuel-cli"]),
-                                ("pipx_metadata.json", ["pipx", "upgrade", "fuel-cli"])):
-            path = os.path.join(self.home, marker)
-            self.write(path, "")
-            with self.subTest(marker=marker), patch_run() as run:
+        for name, marker, command in (
+                ("fuel-cli", "uv-receipt.toml", ["uv", "tool", "upgrade", "fuel-cli"]),
+                ("fuel-cli", "pipx_metadata.json", ["pipx", "upgrade", "fuel-cli"])):
+            with self.subTest(marker=marker), self.in_tool_folder(name, marker), patch_run() as run:
                 self.assertEqual(self.run_update()[0], 0)
                 run.assert_called_once_with(command)
-            os.remove(path)
+            os.remove(os.path.join(self.home, "tools", name, marker))
 
 
 if __name__ == "__main__":

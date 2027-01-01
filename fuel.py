@@ -35,6 +35,7 @@ Only the tools listed in AGENTS are supported; there is no guessing. To add
 another, see "HOW TO ADD A NEW TOOL" just above the AGENTS list.
 """
 import argparse
+import http.client
 import json
 import os
 import re
@@ -56,9 +57,9 @@ try:
 except ImportError:  # very old Python: fall back to the computer's own timezone
     ZoneInfo = None
 
-# Give up on an agent that has not answered after this many seconds.
 __version__ = "0.1.5"
 
+# Give up on an agent that has not answered after this many seconds.
 TIMEOUT = 30
 
 # Used to turn "Dec" into month number 12.
@@ -956,15 +957,17 @@ class UpdateCheck:
         """One line to show the user, or "" when there is nothing to say."""
         self.thread.join(1)  # normally long finished by now
         if self.latest and version_tuple(self.latest) > version_tuple(__version__):
-            return "fuel %s is available (you have %s). Run: fuel --update" % (self.latest, __version__)
+            # A clone or a pip install cannot update itself, so do not suggest it.
+            can_update = installed_by_script() or manager_command("upgrade")
+            return "fuel %s is available (you have %s). %s" % (
+                self.latest, __version__, "Run: fuel --update" if can_update else RELEASES)
         return ""
 
 
 def update():
     """Replace fuel with the newest release. Returns the exit code."""
-    manager = package_manager()
-    if manager:
-        command = [*manager, "upgrade", "fuel-cli"]
+    command = manager_command("upgrade")
+    if command:
         try:
             return 1 if subprocess.run(command).returncode else 0
         except OSError as e:
@@ -972,7 +975,7 @@ def update():
             return 1
 
     script = os.path.abspath(__file__)
-    if os.path.islink(script) or os.path.basename(script) != "fuel":
+    if not installed_by_script():
         # A clone of the repository, uvx, or plain pip: not ours to overwrite.
         print("This copy of fuel was not put here by the installer, uv or pipx, so it was not updated.\n"
               "It is at %s\n"
@@ -996,12 +999,12 @@ def update():
             f.write(data)
         # Make sure what arrived is the real script, not an empty or error page.
         check = subprocess.run([sys.executable, tmp, "--version"], capture_output=True, text=True, timeout=TIMEOUT)
-        if check.stdout.strip() != "fuel " + latest:
+        if check.returncode or not data.startswith(b"#!") or check.stdout.strip() != "fuel " + latest:
             raise RuntimeError("the download does not look like fuel " + latest)
         os.chmod(tmp, 0o755)
         os.replace(tmp, script)
         tmp = None
-    except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError, http.client.HTTPException) as e:
         print("Could not update, so fuel %s is still installed: %s" % (__version__, e), file=sys.stderr)
         return 1
     finally:
@@ -1011,16 +1014,28 @@ def update():
     return 0
 
 
-def package_manager():
-    """How to call uv or pipx if one of them installed fuel, else None.
+def manager_command(action):
+    """The uv or pipx command that does `action` to this copy, or None if neither installed it.
 
-    Both leave a marker file in the private environment they create.
+    Both put each tool in its own folder, named after the tool, with a marker
+    file inside. Checking the name too leaves out the temporary copies made by
+    `pipx run`, which have the marker but must not touch the installed one.
     """
-    if os.path.exists(os.path.join(sys.prefix, "uv-receipt.toml")):
-        return ["uv", "tool"]
-    if os.path.exists(os.path.join(sys.prefix, "pipx_metadata.json")):
-        return ["pipx"]
+    folder = os.path.realpath(sys.prefix)
+    name = os.path.basename(folder)  # "fuel-cli", or "fuel-cli-x" with pipx --suffix=-x
+    if not name.startswith("fuel-cli") or not os.path.realpath(__file__).startswith(folder + os.sep):
+        return None
+    if os.path.exists(os.path.join(folder, "uv-receipt.toml")):
+        return ["uv", "tool", action, name]
+    if os.path.exists(os.path.join(folder, "pipx_metadata.json")):
+        return ["pipx", action, name]
     return None
+
+
+def installed_by_script():
+    """True if this looks like the single file install.sh puts in place."""
+    script = os.path.abspath(__file__)
+    return os.path.basename(script) == "fuel" and not os.path.islink(script)
 
 
 def find_skill():
@@ -1033,7 +1048,7 @@ def find_skill():
     path = os.path.join(folder, "SKILL.md")
     try:
         with open(path, encoding="utf-8") as f:
-            if "starvader13/fuel" not in f.read():
+            if "starvader13/fuel/main/install.sh" not in f.read():
                 return None
     except (OSError, ValueError):
         return None
@@ -1042,8 +1057,7 @@ def find_skill():
 
 def uninstall(yes=False):
     """Remove the fuel command and its Claude skill. Returns the exit code."""
-    manager = package_manager()
-    remover = [*manager, "uninstall", "fuel-cli"] if manager else None
+    remover = manager_command("uninstall")
     # Not resolved on purpose: if the command is a link, only the link is deleted.
     script = os.path.abspath(__file__)
     if not remover and os.path.basename(script) != "fuel":
@@ -1071,22 +1085,23 @@ def uninstall(yes=False):
             print("Nothing was removed.")
             return 1
 
-    # The command goes last, so that if something fails you can run this again.
+    try:
+        if remover:
+            if subprocess.run(remover).returncode:
+                raise OSError("`%s` failed" % " ".join(remover))
+        else:
+            os.remove(script)
+    except OSError as e:
+        print("Could not remove fuel, so nothing was removed: %s" % e, file=sys.stderr)
+        return 1
     try:
         if skill:
             os.remove(skill)
             folder = os.path.dirname(skill)
             if os.path.basename(folder) == "fuel" and not os.listdir(folder):
                 os.rmdir(folder)  # only when nothing else was kept in it
-        if remover:
-            code = subprocess.run(remover).returncode
-            if code:
-                print("`%s` failed, so fuel is still installed." % " ".join(remover), file=sys.stderr)
-                return 1
-        else:
-            os.remove(script)
     except OSError as e:
-        print("Could not finish removing fuel: %s" % e, file=sys.stderr)
+        print("The fuel command is removed, but the Claude skill is not. Delete it yourself: %s" % e, file=sys.stderr)
         return 1
 
     print("fuel is removed.")

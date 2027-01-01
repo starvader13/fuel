@@ -74,7 +74,8 @@ fuel --update
 ```
 
 When a newer version is out, `fuel` says so under its output. To find out, it
-asks GitHub for the latest release number each time you run it in a terminal.
+asks GitHub for the latest release number each time it shows your usage in a
+terminal (not with `--json`). If GitHub does not answer quickly, it skips that.
 Set `FUEL_NO_UPDATE_CHECK=1` to turn that off.
 
 ## Uninstall
