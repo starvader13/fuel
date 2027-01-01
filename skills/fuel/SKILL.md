@@ -29,6 +29,10 @@ If `fuel` is not installed, tell the user and offer to install it:
 curl -fsSL https://raw.githubusercontent.com/starvader13/fuel/main/install.sh | sh
 ```
 
+To update it, when the user asks: `fuel --update`.
+To remove it, only when the user asks: `fuel --uninstall --yes`. This deletes
+the command and this skill.
+
 ## Reading the output
 
 `fuel --json` prints a list with one entry per tool:

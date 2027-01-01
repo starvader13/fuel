@@ -14,7 +14,7 @@ Needs Python 3.9 or newer. No other dependencies.
 curl -fsSL https://raw.githubusercontent.com/starvader13/fuel/main/install.sh | sh
 ```
 
-This downloads one script to `~/.local/bin/fuel`. Run it again to update.
+This downloads one script to `~/.local/bin/fuel`.
 Set `FUEL_INSTALL_DIR` to install somewhere else. Works on macOS and Linux.
 
 Or with `uv` or `pipx`:
@@ -66,6 +66,27 @@ when you ask things like "how much Codex do I have left?". To install it:
 mkdir -p ~/.claude/skills/fuel
 curl -fsSL https://raw.githubusercontent.com/starvader13/fuel/main/skills/fuel/SKILL.md -o ~/.claude/skills/fuel/SKILL.md
 ```
+
+## Update
+
+```sh
+fuel --update
+```
+
+When a newer version is out, `fuel` says so under its output. To find out, it
+asks GitHub for the latest release number each time you run it in a terminal.
+Set `FUEL_NO_UPDATE_CHECK=1` to turn that off.
+
+## Uninstall
+
+```sh
+fuel --uninstall
+```
+
+This removes the `fuel` command and the Claude skill, if you added it. It
+shows what will be deleted and asks first; add `--yes` to skip the question.
+It works for the install script, `uv` and `pipx`. If you set API keys for
+`fuel` in your shell profile, remove those lines yourself.
 
 ## Adding a tool
 

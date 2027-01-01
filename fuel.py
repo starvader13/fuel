@@ -42,6 +42,7 @@ import select
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -56,7 +57,7 @@ except ImportError:  # very old Python: fall back to the computer's own timezone
     ZoneInfo = None
 
 # Give up on an agent that has not answered after this many seconds.
-__version__ = "0.1.4"
+__version__ = "0.1.5"
 
 TIMEOUT = 30
 
@@ -908,6 +909,193 @@ def to_json(results):
     return json.dumps(out, indent=2)
 
 
+# ------------------------------------------------------- update and uninstall
+RELEASES = "https://github.com/starvader13/fuel/releases"
+
+
+def version_tuple(text):
+    """"v0.1.10" -> (0, 1, 10), so that 0.1.10 counts as newer than 0.1.9."""
+    m = re.fullmatch(r"v?(\d+(?:\.\d+)*)", text.strip())
+    return tuple(int(n) for n in m.group(1).split(".")) if m else None
+
+
+def latest_version(timeout=5):
+    """The newest released version, e.g. "0.1.4". Raises if it cannot be found out.
+
+    GitHub answers /releases/latest with a redirect to /releases/tag/v0.1.4, so
+    the address it points to is all we need. Nothing about the user is sent.
+    """
+    req = urllib.request.Request(RELEASES + "/latest", method="HEAD", headers={"User-Agent": "fuel-cli"})
+    try:
+        with _opener.open(req, timeout=timeout):
+            target = ""  # no redirect: not the answer we expect
+    except urllib.error.HTTPError as e:
+        target = e.headers.get("Location") or ""
+        e.close()
+    tag = target.rsplit("/", 1)[-1]
+    if not version_tuple(tag):
+        raise RuntimeError("could not find the latest version on GitHub")
+    return tag.lstrip("v")
+
+
+class UpdateCheck:
+    """Looks for a newer release in the background while the agents are asked."""
+
+    def __init__(self):
+        self.latest = None
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def _run(self):
+        try:
+            self.latest = latest_version()
+        except Exception:
+            pass  # offline, or GitHub is down: never bother the user about it
+
+    def message(self):
+        """One line to show the user, or "" when there is nothing to say."""
+        self.thread.join(1)  # normally long finished by now
+        if self.latest and version_tuple(self.latest) > version_tuple(__version__):
+            return "fuel %s is available (you have %s). Run: fuel --update" % (self.latest, __version__)
+        return ""
+
+
+def update():
+    """Replace fuel with the newest release. Returns the exit code."""
+    manager = package_manager()
+    if manager:
+        command = [*manager, "upgrade", "fuel-cli"]
+        try:
+            return 1 if subprocess.run(command).returncode else 0
+        except OSError as e:
+            print("Could not run `%s`: %s" % (" ".join(command), e), file=sys.stderr)
+            return 1
+
+    script = os.path.abspath(__file__)
+    if os.path.islink(script) or os.path.basename(script) != "fuel":
+        # A clone of the repository, uvx, or plain pip: not ours to overwrite.
+        print("This copy of fuel was not put here by the installer, uv or pipx, so it was not updated.\n"
+              "It is at %s\n"
+              "Update it the way you got it, for example with git pull." % os.path.realpath(script),
+              file=sys.stderr)
+        return 1
+
+    tmp = None
+    try:
+        latest = latest_version(TIMEOUT)
+        if version_tuple(latest) <= version_tuple(__version__):
+            print("fuel %s is already the latest version." % __version__)
+            return 0
+        req = urllib.request.Request("%s/download/v%s/fuel.py" % (RELEASES, latest),
+                                     headers={"User-Agent": "fuel-cli"})
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            data = r.read()
+        # Write next to the old file, then swap: fuel is never left half-written.
+        fd, tmp = tempfile.mkstemp(prefix=".fuel.", dir=os.path.dirname(script))
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        # Make sure what arrived is the real script, not an empty or error page.
+        check = subprocess.run([sys.executable, tmp, "--version"], capture_output=True, text=True, timeout=TIMEOUT)
+        if check.stdout.strip() != "fuel " + latest:
+            raise RuntimeError("the download does not look like fuel " + latest)
+        os.chmod(tmp, 0o755)
+        os.replace(tmp, script)
+        tmp = None
+    except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+        print("Could not update, so fuel %s is still installed: %s" % (__version__, e), file=sys.stderr)
+        return 1
+    finally:
+        if tmp:
+            os.remove(tmp)
+    print("Updated fuel from %s to %s." % (__version__, latest))
+    return 0
+
+
+def package_manager():
+    """How to call uv or pipx if one of them installed fuel, else None.
+
+    Both leave a marker file in the private environment they create.
+    """
+    if os.path.exists(os.path.join(sys.prefix, "uv-receipt.toml")):
+        return ["uv", "tool"]
+    if os.path.exists(os.path.join(sys.prefix, "pipx_metadata.json")):
+        return ["pipx"]
+    return None
+
+
+def find_skill():
+    """The path to delete for fuel's Claude skill, or None if it is not installed.
+
+    A skill that merely shares the name is left alone. If the folder is a link
+    (say, into a clone of the repository), the link itself is what gets deleted.
+    """
+    folder = os.path.join(os.path.expanduser("~"), ".claude", "skills", "fuel")
+    path = os.path.join(folder, "SKILL.md")
+    try:
+        with open(path, encoding="utf-8") as f:
+            if "starvader13/fuel" not in f.read():
+                return None
+    except (OSError, ValueError):
+        return None
+    return folder if os.path.islink(folder) else path
+
+
+def uninstall(yes=False):
+    """Remove the fuel command and its Claude skill. Returns the exit code."""
+    manager = package_manager()
+    remover = [*manager, "uninstall", "fuel-cli"] if manager else None
+    # Not resolved on purpose: if the command is a link, only the link is deleted.
+    script = os.path.abspath(__file__)
+    if not remover and os.path.basename(script) != "fuel":
+        # Run as `python3 fuel.py`, through uvx, or installed with plain pip.
+        print("This copy of fuel was not put here by the installer, uv or pipx, so nothing was removed.\n"
+              "It is at %s\n"
+              "If you installed it with pip, run: pip uninstall fuel-cli" % script, file=sys.stderr)
+        return 1
+
+    skill = find_skill()
+    print("This will remove:")
+    print("  " + ("the fuel command (%s)" % " ".join(remover) if remover else script))
+    if skill:
+        print("  " + skill)
+    sys.stdout.flush()  # before uv or pipx prints anything of its own
+    if not yes:
+        if not sys.stdin.isatty():
+            print("Nothing was removed. Add --yes to confirm.", file=sys.stderr)
+            return 1
+        try:
+            answer = input("Continue? [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in ("y", "yes"):
+            print("Nothing was removed.")
+            return 1
+
+    # The command goes last, so that if something fails you can run this again.
+    try:
+        if skill:
+            os.remove(skill)
+            folder = os.path.dirname(skill)
+            if os.path.basename(folder) == "fuel" and not os.listdir(folder):
+                os.rmdir(folder)  # only when nothing else was kept in it
+        if remover:
+            code = subprocess.run(remover).returncode
+            if code:
+                print("`%s` failed, so fuel is still installed." % " ".join(remover), file=sys.stderr)
+                return 1
+        else:
+            os.remove(script)
+    except OSError as e:
+        print("Could not finish removing fuel: %s" % e, file=sys.stderr)
+        return 1
+
+    print("fuel is removed.")
+    other = shutil.which("fuel")
+    if other:
+        print("Another copy is still installed at %s" % other)
+    return 0
+
+
 def main():
     """Read the command-line flags, then print once, as JSON, or on repeat."""
     ap = argparse.ArgumentParser(prog="fuel", description="Show how much usage is left on your LLM agents.")
@@ -920,7 +1108,16 @@ def main():
     ap.add_argument("--no-anim", action="store_true", help="plain output, no spinner or growing bars")
     ap.add_argument("-l", "--list", action="store_true",
                     help="list the supported tools and whether each is installed")
+    manage = ap.add_mutually_exclusive_group()
+    manage.add_argument("--update", action="store_true", help="update fuel to the latest version")
+    manage.add_argument("--uninstall", action="store_true", help="remove fuel and its Claude skill from this machine")
+    ap.add_argument("-y", "--yes", action="store_true", help="with --uninstall: do not ask first")
     args = ap.parse_args()
+
+    if args.update:
+        sys.exit(update())
+    if args.uninstall:
+        sys.exit(uninstall(args.yes))
 
     # Accept both "-a claude -a codex" and "-a claude,codex".
     selected = {n.strip().lower() for a in (args.agent or []) for n in a.split(",") if n.strip()}
@@ -938,6 +1135,11 @@ def main():
     if args.json:
         print(to_json(collect(selected)))
         return
+    # Tell people about a new version, but only people: not scripts reading the output.
+    check = None
+    if sys.stdout.isatty() and "FUEL_NO_UPDATE_CHECK" not in os.environ:
+        check = UpdateCheck()
+
     if not args.watch:
         # Animate only in a real terminal that is tall enough to hold every agent
         # we will show (about 5 lines each); otherwise fall back to plain
@@ -949,12 +1151,18 @@ def main():
             print_animated(selected, color)
         else:
             print_stream(selected, color)  # each agent appears as soon as it is ready
+        message = check.message() if check else ""
+        if message:
+            print("\n" + message)
         return
 
     # --watch: clear the screen and redraw every N seconds until Ctrl-C
     # (which is handled in cli() below).
     while True:
         text = render(collect(selected), color)
+        message = check.message() if check else ""
+        if message:
+            text += "\n\n" + message
         # "\033[2J\033[H" clears the screen and moves the cursor to the top-left.
         sys.stdout.write("\033[2J\033[H" + text + "\n\n" +
                          datetime.now().strftime("updated %H:%M:%S") + " · ctrl-c to quit\n")
